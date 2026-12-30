@@ -92,7 +92,14 @@ class MinMaxScaler:
         data_min = torch.min(X, axis=0)[0]
         data_max = torch.max(X, axis=0)[0]
 
-        self.n_samples_seen_ = X.shape[0]
+        if hasattr(self, "n_samples_seen_"):
+            if data_min.shape != self.data_min_.shape:
+                raise ValueError("Expected the same feature dimensions across batches")
+            data_min = torch.minimum(self.data_min_, data_min)
+            data_max = torch.maximum(self.data_max_, data_max)
+            self.n_samples_seen_ += X.shape[0]
+        else:
+            self.n_samples_seen_ = X.shape[0]
 
         data_range = data_max - data_min
         self.scale_ = (feature_range[1] - feature_range[0]) / _handle_zeros_in_scale(
