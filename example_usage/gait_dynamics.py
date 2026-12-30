@@ -8,7 +8,6 @@ from torch import nn
 from torch import Tensor
 import argparse
 from typing import Any
-import nimblephysics as nimble
 import scipy.interpolate as interpo
 from scipy.interpolate import interp1d
 import random
@@ -20,7 +19,6 @@ from math import pi
 from einops import rearrange, repeat
 import math
 import copy
-import matplotlib.pyplot as plt
 from tqdm import tqdm
 from functools import partial
 from accelerate.state import AcceleratorState
@@ -1213,7 +1211,6 @@ class BaselineModel:
 
 
 def load_diffusion_model(opt):
-    opt.checkpoint = opt.subject_data_path + '/GaitDynamics/example_usage/GaitDynamicsDiffusion.pt'
     model = MotionModel(opt)
     model_key = 'diffusion'
     return model, model_key
@@ -2380,7 +2377,11 @@ def parse_opt():
     current_folder = os.getcwd()
     opt.subject_data_path = current_folder
     opt.geometry_folder = current_folder + '/Geometry/'
-    opt.checkpoint_bl = current_folder + '/GaitDynamics/example_usage/GaitDynamicsRefinement.pt'
+    # A pasted Colab cell has no __file__. Keep the notebook's clone layout there.
+    model_dir = (os.path.dirname(os.path.abspath(__file__)) if '__file__' in globals()
+                 else os.path.join(current_folder, 'GaitDynamics', 'example_usage'))
+    opt.checkpoint = os.path.join(model_dir, 'GaitDynamicsDiffusion.pt')
+    opt.checkpoint_bl = os.path.join(model_dir, 'GaitDynamicsRefinement.pt')
     return opt
 
 
@@ -2472,7 +2473,7 @@ class MotionDataset(Dataset):
             trial_ = self.trials[i_trial]
             col_loc_to_unmask_trial = copy.deepcopy(col_loc_to_unmask)
             for col in trial_.missing_col:
-                col_index = opt.model_states_column_names.index(col)
+                col_index = self.opt.model_states_column_names.index(col)
                 col_loc_to_unmask_trial.remove(col_index)
             trial_len = trial_.converted_pose.shape[0]
             if including_shorter_than_window_len:
@@ -2494,22 +2495,18 @@ class MotionDataset(Dataset):
         return windows, s_list, e_list
 
     def load_addb(self, opt):
-        file_paths = opt.file_paths
+        import nimblephysics as nimble
+
         customOsim: nimble.biomechanics.OpenSimFile = nimble.biomechanics.OpenSimParser.parseOsim(self.subject_osim_model, self.opt.geometry_folder)
         skel = customOsim.skeleton
         self.skel = skel
 
         self.trials, self.file_names, self.rot_mat_trials, self.time_column = [], [], [], []
-        for i_file, file_path in enumerate(file_paths):
-            model_offsets = get_model_offsets(skel).float()
+        for file_path in opt.file_paths:
             with open(file_path) as f:
-                line_num = 0
-                endheader_line, angle_scale = None, None
-                while True:
-                    header = f.readline()
-                    line_num += 1
+                angle_scale = None
+                for endheader_line, header in enumerate(f, start=1):
                     if 'endheader' in header:
-                        endheader_line = line_num
                         break
                     if 'inDegrees' in header and angle_scale is None:
                         if 'yes' in header and 'no' not in header:
@@ -2520,14 +2517,29 @@ class MotionDataset(Dataset):
                             raise ValueError('No inDegrees keyword in the header, cannot determine the unit of angles. '
                                              'Here is an example header: \nCoordinates\nversion=1\nnRows=1380'
                                              '\nnColumns=26\ninDegrees=yes\n')
-                if endheader_line is None:
-                    raise ValueError(f'No \'endheader\' line found in the header of {file_path}.')
+                else:
+                    raise ValueError(f'No endheader line found in the header of {file_path}.')
+                if angle_scale is None:
+                    raise ValueError(f'Missing inDegrees=yes or inDegrees=no in {file_path}.')
             poses_df = pd.read_csv(file_path, sep='\t', skiprows=endheader_line)
 
             if 'time' not in poses_df.columns:
-                raise ValueError(f'{file_path} does not have time column. Necessary for compuing sampling rate')
-            sampling_rate = round((poses_df.shape[0] - 1) / (poses_df['time'].iloc[-1] - poses_df['time'].iloc[0]))
-            self.time_column.append(poses_df['time'])
+                raise ValueError(f'{file_path} needs a time column to compute the sampling rate.')
+            file_name = os.path.basename(file_path)
+            if len(poses_df) < 2:
+                print(f'Warning: {file_name} needs at least two timestamps, skipping.')
+                continue
+            times = poses_df['time']
+            if not np.isfinite(times).all() or not (np.diff(times) > 0).all():
+                raise ValueError(f'Timestamps in {file_name} must be finite and strictly increasing.')
+            sampling_rate = round((len(times) - 1) / (times.iloc[-1] - times.iloc[0]))
+            if sampling_rate < 1:
+                raise ValueError(f'Invalid sampling rate for {file_name}.')
+            min_frames = self.window_len + 2
+            if len(poses_df) * self.target_sampling_rate < min_frames * sampling_rate:
+                print(f'Warning: {file_name} needs the equivalent of at least {min_frames} frames '
+                      f'at {self.target_sampling_rate} Hz, skipping.')
+                continue
 
             missing_col = []
             for col in JOINTS_1D_ALL:
@@ -2535,7 +2547,9 @@ class MotionDataset(Dataset):
                     poses_df[col] = 0.
                     if col not in FROZEN_DOFS:
                         missing_col.append(col)
-                        missing_col.append(col + '_vel')
+                        # Pelvis translations already represent velocity in the model.
+                        if col + '_vel' in opt.model_states_column_names:
+                            missing_col.append(col + '_vel')
 
             for key_, value_ in JOINTS_3D_ALL.items():
                 if not all([col in poses_df.columns for col in value_]):
@@ -2565,12 +2579,6 @@ class MotionDataset(Dataset):
                 rot_mat = torch.eye(3).float()
             else:
                 states = states_aligned
-            self.rot_mat_trials.append(rot_mat)
-
-            file_name = file_path.split('/')[-1]
-            if states.shape[0] / sampling_rate * self.target_sampling_rate < self.window_len + 2:
-                print(f'Warning: {file_name} is shorter than 1.5s, skipping.')
-                continue
             states_df = pd.DataFrame(states, columns=opt.osim_dof_columns)
             states_df = self.customized_param_manipulation(states_df)
             states_df, pos_vec = convert_addb_state_to_model_input(states_df, opt.joints_3d, sampling_rate)
@@ -2583,9 +2591,12 @@ class MotionDataset(Dataset):
             assert self.opt.model_states_column_names == list(states_df.columns)
             converted_states = torch.tensor(states_df.values).float()
 
+            model_offsets = get_model_offsets(skel).float()
             trial_data = TrialData(converted_states, model_offsets, opt.height_m, opt.weight_kg, rot_mat, pos_vec,
                                    self.window_len, missing_col)
             self.trials.append(trial_data)
+            self.time_column.append(times)
+            self.rot_mat_trials.append(rot_mat)
             self.file_names.append(file_name)
 
     @staticmethod
