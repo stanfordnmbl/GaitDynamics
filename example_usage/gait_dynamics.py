@@ -1236,36 +1236,23 @@ class SinusoidalPosEmb(nn.Module):
 
 def convertDfToGRFMot(df, out_path, dt, time_column):
     numFrames = df.shape[0]
-    for key in df.keys():
-        if key == 'TimeStamp':
-            continue
+    sides = ('r', 'l')
+    labels = ['time']
+    for plate in range(1, len(sides) + 1):
+        labels.extend(f'force{plate}_{kind}{axis}' for kind in ('v', 'p') for axis in 'xyz')
+        labels.extend(f'torque{plate}_{axis}' for axis in 'xyz')
 
     out_file = open(out_path, 'w')
-    out_file.write('nColumns=9\n')
+    out_file.write(f'nColumns={len(labels)}\n')
     out_file.write('nRows='+str(numFrames)+'\n')
     out_file.write('DataType=double\n')
     out_file.write('version=3\n')
     out_file.write('OpenSimVersion=4.1\n')
     out_file.write('endheader\n')
-    out_file.write('time')
-
-    plate_num = 2
-
-    for i in range(1, 1 + plate_num):
-        out_file.write('\t' + f'force{i}_vx')
-        out_file.write('\t' + f'force{i}_vy')
-        out_file.write('\t' + f'force{i}_vz')
-        out_file.write('\t' + f'force{i}_px')
-        out_file.write('\t' + f'force{i}_py')
-        out_file.write('\t' + f'force{i}_pz')
-        out_file.write('\t' + f'torque{i}_x')
-        out_file.write('\t' + f'torque{i}_y')
-        out_file.write('\t' + f'torque{i}_z')
-
-    out_file.write('\n')
+    out_file.write('\t'.join(labels) + '\n')
     for i in range(numFrames):
         out_file.write(str(round(dt * i + time_column[0], 5)))
-        for side in ['r', 'l']:
+        for side in sides:
             out_file.write('\t' + str(df[f'calcn_{side}_force_vx'][i]))
             out_file.write('\t' + str(df[f'calcn_{side}_force_vy'][i]))
             out_file.write('\t' + str(df[f'calcn_{side}_force_vz'][i]))
@@ -2762,6 +2749,6 @@ def predict_grf_and_missing_kinematics():
             convertDataframeToMot(df[OSIM_DOF_ALL[:23]], trc_save_path, round(1 / opt.target_sampling_rate, 3), dataset.time_column[i_trial])
     print('You can now download files from the default folder.')
 
-opt = usr_inputs()
 if __name__ == '__main__':
+    opt = usr_inputs()
     predict_grf_and_missing_kinematics()
