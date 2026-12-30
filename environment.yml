@@ -1,0 +1,21 @@
+# Reconstructed direct dependencies for Linux x86-64, not a training-run export.
+name: gaitdynamics
+channels:
+  - conda-forge
+dependencies:
+  - python=3.9.16
+  - pip=24.2
+  - pip:
+      - --extra-index-url https://download.pytorch.org/whl/cu116
+      - torch==1.13.1+cu116
+      - numpy==1.23.5
+      - scipy==1.10.1
+      - pandas==1.5.3
+      - nimblephysics==0.10.52.1
+      - accelerate==0.20.3
+      - einops==0.6.1
+      - tqdm==4.66.5
+      - matplotlib==3.7.5
+      - more-itertools==10.2.0
+      - openpyxl==3.1.5
+      - wandb==0.16.6

@@ -11,7 +11,6 @@ import torch
 import os
 from model.model import MotionModel
 from data.addb_dataset import MotionDataset
-from fig_utils import show_skeletons, set_up_gui
 from model.utils import inverse_convert_addb_state_to_model_input, linear_resample_data_as_num_of_dp, \
     osim_states_to_moments_in_percent_BW_BH_via_cross_product
 from model.utils import inverse_norm_cops
@@ -36,6 +35,7 @@ class MotionDatasetManipulated(MotionDataset):
 
 
 def loop_all(opt):
+    b3d_path = os.path.join(opt.data_path_parent, 'uhlrich_dset')
     model = MotionModel(opt)
     test_dataset = MotionDataset(
         data_path=b3d_path,
@@ -53,7 +53,6 @@ def loop_all(opt):
     sub_ts_true, sub_ts_pred = {}, {}
     sub_bl_true_original_rate, sub_bl_pred_original_rate, sub_ts_true_original_rate, sub_ts_pred_original_rate = {}, {},  {}, {}
 
-    gui = set_up_gui()
 
     for i_x_time, x_times_lumbar_bending in enumerate([1, 2, 2.5, 3]):
         print(f'x_times_lumbar_bending: {x_times_lumbar_bending}')
@@ -150,26 +149,26 @@ def loop_all(opt):
                 height_m_all[test_name].append(trial_of_this_win.height_m)
                 weight_kg_all[test_name].append(trial_of_this_win.weight_kg)
 
-            # if x_times_lumbar_bending > 1:
-            #     name_states_dict = {'true': true_val, 'pred': state_pred.detach().numpy()}
-            #     show_skeletons(opt, name_states_dict, gui, skel_0)
-
-    pickle.dump([sub_bl_true, sub_bl_pred, sub_bl_true_original_rate, sub_bl_pred_original_rate,
-                 opt.osim_dof_columns + moment_names, None, height_m_all, weight_kg_all], open(f"results/da_guided_baseline.pkl", "wb"))
-    pickle.dump([sub_ts_true, sub_ts_pred, sub_ts_true_original_rate, sub_ts_pred_original_rate,
-                 opt.osim_dof_columns + moment_names, None, height_m_all, weight_kg_all], open(f"results/da_guided_trunk_sway.pkl", "wb"))
-
-
-b3d_path = f'/mnt/d/Local/Data/MotionPriorData/uhlrich_dset/'
+    results_dir = os.path.join(currentdir, 'results')
+    with open(os.path.join(results_dir, 'da_guided_baseline.pkl'), 'wb') as f:
+        pickle.dump([sub_bl_true, sub_bl_pred, sub_bl_true_original_rate, sub_bl_pred_original_rate,
+                     opt.osim_dof_columns + moment_names, None, height_m_all, weight_kg_all], f)
+    with open(os.path.join(results_dir, 'da_guided_trunk_sway.pkl'), 'wb') as f:
+        pickle.dump([sub_ts_true, sub_ts_pred, sub_ts_true_original_rate, sub_ts_pred_original_rate,
+                     opt.osim_dof_columns + moment_names, None, height_m_all, weight_kg_all], f)
 
 
 if __name__ == "__main__":
+    # The released checkpoints refer to these classes in __main__.
+    from data.preprocess import Normalizer, MinMaxScaler
+
     opt = parse_opt()
     opt.n_guided_steps = 5
     opt.guidance_lr = 0.02
     opt.guide_x_start_the_beginning_step = 1000
     opt.guide_x_start_the_end_step = 0
-    opt.checkpoint = os.path.dirname(os.path.realpath(__file__)) + f"/../trained_models/train-{'7680_diffusion'}.pt"
+    if not opt.checkpoint:
+        opt.checkpoint = os.path.join(parentdir, 'trained_models', 'train-7680_diffusion.pt')
     loop_all(opt)
 
 
