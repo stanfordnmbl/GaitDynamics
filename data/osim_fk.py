@@ -60,8 +60,7 @@ def get_knee_rotation_coefficients():
     return walker_knee_coefficients
 
 
-walker_knee_coefficients = get_knee_rotation_coefficients()
-walker_knee_coefficients = torch.tensor(walker_knee_coefficients).to(torch.device('cuda:0'))         # Bugprone
+walker_knee_coefficients = torch.tensor(get_knee_rotation_coefficients())
 
 
 def forward_kinematics(pose, offsets, with_arm=False):
@@ -88,7 +87,6 @@ def forward_kinematics(pose, offsets, with_arm=False):
     """
     if isinstance(pose, np.ndarray):
         pose = torch.from_numpy(pose)
-    pose = pose.to(torch.device('cuda:0'))      # Error-prone
     if len(pose.shape) == 2:
         pose = pose[None, ...]
     if len(offsets.shape) == 3:
@@ -104,11 +102,12 @@ def forward_kinematics(pose, offsets, with_arm=False):
     if batch_shape == ():
         batch_shape = (1,)
 
-    coefficients_knee_Y_rotation = walker_knee_coefficients[..., 0]
-    coefficients_knee_Z_rotation = walker_knee_coefficients[..., 1]
-    coefficients_knee_X_translation = walker_knee_coefficients[..., 2]
-    coefficients_knee_Y_translation = walker_knee_coefficients[..., 3]
-    coefficients_knee_Z_translation = walker_knee_coefficients[..., 4]
+    knee_coefficients = walker_knee_coefficients.to(pose.device)
+    coefficients_knee_Y_rotation = knee_coefficients[..., 0]
+    coefficients_knee_Z_rotation = knee_coefficients[..., 1]
+    coefficients_knee_X_translation = knee_coefficients[..., 2]
+    coefficients_knee_Y_translation = knee_coefficients[..., 3]
+    coefficients_knee_Z_translation = knee_coefficients[..., 4]
 
     knee_r_Y_rot = second_order_poly(coefficients_knee_Y_rotation, pose[..., 9])
     knee_r_Z_rot = second_order_poly(coefficients_knee_Z_rotation, pose[..., 9])
