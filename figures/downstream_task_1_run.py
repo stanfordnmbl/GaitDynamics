@@ -42,11 +42,10 @@ def load_model(model_to_test):
 
 
 def load_diffusion_model(opt):
-    if not opt.checkpoint:
-        if opt.use_server:
-            opt.checkpoint = os.path.join(opt.data_path_parent, '../code/runs/train/standard2/weights/train-7680_diffusion.pt')
-        else:
-            opt.checkpoint = os.path.join(parentdir, 'trained_models', 'train-7680_diffusion.pt')
+    if opt.use_server:
+        opt.checkpoint = opt.data_path_parent + f"/../code/runs/train/{'standard2'}/weights/{'train-7680_diffusion.pt'}"
+    else:
+        opt.checkpoint = os.path.dirname(os.path.realpath(__file__)) + f"/../trained_models/{'train-7680_diffusion.pt'}"
     model = MotionModel(opt)
     model_key = 'diffusion'
     return model, model_key
@@ -55,11 +54,10 @@ def load_diffusion_model(opt):
 def load_baseline_model(opt, model_to_test):
     if model_to_test == 1:
         model_architecture_class = TransformerEncoderArchitecture
-        if not opt.checkpoint_bl:
-            if opt.use_server:
-                opt.checkpoint_bl = os.path.join(opt.data_path_parent, '../code/runs/train/standard/weights/train-7680_tf.pt')
-            else:
-                opt.checkpoint_bl = os.path.join(parentdir, 'trained_models', 'train-7680_tf.pt')
+        if opt.use_server:
+            opt.checkpoint_bl = opt.data_path_parent + f"/../code/runs/train/{'standard'}/weights/{'train-7680_tf.pt'}"
+        else:
+            opt.checkpoint_bl = os.path.dirname(os.path.realpath(__file__)) + f"/../trained_models/{'train-7680_tf.pt'}"
         model_key = 'tf'
     elif model_to_test == 2:
         model_architecture_class = GroundLinkArchitecture
@@ -507,9 +505,6 @@ skel_num = 2
 
 
 if __name__ == "__main__":
-    # The released checkpoints refer to these classes in __main__.
-    from data.preprocess import Normalizer, MinMaxScaler
-
     # 0: diffusion, 1: tf, 2: groundlink, 3: Sugai LSTM, 4: tf no data filter
     model_to_test = 1
     max_trial_num = None     # None for all trials

@@ -60,7 +60,8 @@ def get_knee_rotation_coefficients():
     return walker_knee_coefficients
 
 
-_KNEE_COEFFICIENTS = torch.tensor(get_knee_rotation_coefficients())
+walker_knee_coefficients = get_knee_rotation_coefficients()
+walker_knee_coefficients = torch.tensor(walker_knee_coefficients).to(torch.device('cuda:0'))         # Bugprone
 
 
 def forward_kinematics(pose, offsets, with_arm=False):
@@ -87,7 +88,7 @@ def forward_kinematics(pose, offsets, with_arm=False):
     """
     if isinstance(pose, np.ndarray):
         pose = torch.from_numpy(pose)
-    walker_knee_coefficients = _KNEE_COEFFICIENTS.to(pose.device)
+    pose = pose.to(torch.device('cuda:0'))      # Error-prone
     if len(pose.shape) == 2:
         pose = pose[None, ...]
     if len(offsets.shape) == 3:

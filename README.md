@@ -10,79 +10,23 @@ experiments, and iii) predicting comprehensive kinematics and kinetic changes th
 speeds.
 
 ## Environment
-[environment.yml](environment.yml) pins the main dependencies for Linux x86-64
-using the versions currently installed in the environment that trained the
-March 2026 checkpoints. It uses Python 3.9.21, NumPy 1.23.5 and PyTorch
-2.4.0+cu118 (CUDA 11.8, cuDNN 9.1.0). A complete snapshot from the training
-runs was unavailable, so some transitive dependencies may differ.
-
-From the repository root, run
-
-```bash
-conda env create -f environment.yml
-conda activate gaitdynamics
-python -m unittest discover -s tests -v
-```
-
-The tests use synthetic inputs. They do not require checkpoints or a GPU.
+See [environment.yml](environment.yml) for the Linux x86-64 training dependencies (Python 3.9.21, PyTorch 2.4.0+cu118).
 
 ## Trained model
 GaitDynamics has [a diffusion model](/example_usage/GaitDynamicsDiffusion.pt) and 
 [a force refinement model](/example_usage/GaitDynamicsRefinement.pt).
 Downstream task 1 uses both models, while downstream task 2 and 3 use only the diffusion model.
+The [evaluation scripts](figures/) require prepared datasets and separate training checkpoints.
 
 ## Force and kinematic estimation with GaitDynamics
 ![NEW](https://img.shields.io/badge/NEW--red) [A Huggingface Demo](https://huggingface.co/spaces/alanttan/GaitDynamics/) and
  [A Google Colab notebook](https://colab.research.google.com/drive/1n6kH3gnwLdQ2DH5krigbkiO06NjDtyxI?usp=sharing)
 are provided for estimating ground reaction forces and missing kinematics using flexible combinations of kinematic inputs.
 Upload an OpenSim model file (.osim) and kinematic data files (.mot) following the instructions in the notebook.
-An [example OpenSim model](example_usage/example_opensim_model.osim) is included.
-Supply a tab-separated `.mot` with an `inDegrees=yes` or `inDegrees=no` header,
-an `endheader` line and increasing `time` values in seconds. At 100 Hz the loader
-requires at least 152 frames for a 150-frame model window.
-
-For local inference, run `git lfs pull` inside the clone. From the directory
-containing your inputs and any `Geometry/` assets, run
-`python /path/to/GaitDynamics/example_usage/gait_dynamics.py`. The script reads
-the checkpoints beside the script and writes predictions beside the inputs.
+Example files can be found in the [example_usage](/example_usage) folder.
 
 ## Dataset
 [AddBiomechanics Dataset](https://addbiomechanics.org/download_data.html)
-
-## Evaluating the downstream tasks
-
-The [research scripts](figures) accept the released checkpoints. Reproducing
-the paper also requires the prepared datasets and splits, which are not bundled.
-Set `b3d_path` in [machine_specific_config.json](machine_specific_config.json) to
-the prepared data root with a trailing slash and keep `use_server` false.
-The dataset loader looks for skeleton geometry in `../data/Geometry/` relative
-to the repository root.
-
-| Task | Prepared data under `b3d_path` |
-| --- | --- |
-| 1. Force estimation | `b3d_no_arm/test_cleaned/` |
-| 2. Trunk sway | `uhlrich_dset/` |
-| 3. Running speed | `hamner_dset/` |
-
-The plot scripts also need `openpyxl` for Excel export. Run the following
-commands from the repository root to evaluate task 1 and plot the results.
-
-```bash
-python -m pip install openpyxl
-mkdir -p figures/results/full figures/exports
-git lfs pull
-python figures/downstream_task_1_run.py --checkpoint example_usage/GaitDynamicsDiffusion.pt --checkpoint_bl example_usage/GaitDynamicsRefinement.pt
-python figures/downstream_task_1_plot.py
-```
-
-For task 2 or 3, replace `task_1` in both filenames and omit `--checkpoint_bl`
-and its value. Predictions go to `figures/results/` and figures and source data
-go to `figures/exports/`. Omitting the checkpoint arguments preserves the original
-defaults under `trained_models/` (`train-7680_diffusion.pt` and `train-7680_tf.pt`).
-
-The default task 1 scripts cover the kinematic masking experiment. Other
-comparisons require selecting the corresponding runs and plot functions
-in the scripts and supplying the relevant baseline checkpoints.
 
 ## Demo Videos
 **Downstream Task 1: estimating forces using kinematic inputs.**

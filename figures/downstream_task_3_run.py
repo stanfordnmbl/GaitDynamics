@@ -269,20 +269,16 @@ def save_fine_grind_results(param_dict_syn_dict_list, param_dict_exp_dict_list, 
     pickle.dump([speed_param_syn, speed_param_exp], open(os.path.join(SCRIPT_DIR, "results", f"da_run_faster_{save_name}.pkl"), "wb"))
 
 
+b3d_path = f'/mnt/d/Local/Data/MotionPriorData/hamner_dset/'
 opt = parse_opt()
 opt.n_guided_steps = 5
 opt.guidance_lr = 0.02
 opt.guide_x_start_the_beginning_step = 1000
 opt.guide_x_start_the_end_step = 0
-if not opt.checkpoint:
-    opt.checkpoint = os.path.join(parentdir, 'trained_models', 'train-7680_diffusion.pt')
+opt.checkpoint = os.path.dirname(os.path.realpath(__file__)) + f"/../trained_models/{'train-7680_diffusion.pt'}"
 num_of_generation_per_window = 1
 
 if __name__ == "__main__":
-    # The released checkpoints refer to these classes in __main__.
-    from data.preprocess import Normalizer, MinMaxScaler
-
-    b3d_path = os.path.join(opt.data_path_parent, 'hamner_dset')
     subject_list = os.listdir(b3d_path)[:]
     combos = [
         (40, 30, 50, 4),        # for Figure 4
