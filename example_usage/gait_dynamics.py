@@ -2412,6 +2412,30 @@ def set_no_arm_opt(opt):
 """ ============================ Start dataset.py ============================ """
 
 
+def _read_mot_header(file_path):
+    """Return the number of header lines and the factor converting angles to radians."""
+    in_degrees = None
+    with open(file_path) as f:
+        for line_num, line in enumerate(f, start=1):
+            header = line.partition('#')[0].strip().lower()
+            if header == 'endheader':
+                if in_degrees is None:
+                    raise ValueError(f'Missing inDegrees=yes or inDegrees=no in {file_path}.')
+                return line_num, np.pi / 180 if in_degrees == 'yes' else 1
+
+            # The OpenSim explanatory text also mentions inDegrees, yes and no.
+            fields = header.replace('=', ' ', 1).split()
+            if not fields or fields[0] != 'indegrees':
+                continue
+            if len(fields) != 2 or fields[1] not in ('yes', 'no'):
+                raise ValueError(f'Expected inDegrees=yes or inDegrees=no in {file_path} at line {line_num}.')
+            if in_degrees is not None and in_degrees != fields[1]:
+                raise ValueError(f'Conflicting inDegrees declarations in {file_path} at line {line_num}.')
+            in_degrees = fields[1]
+
+    raise ValueError(f"No 'endheader' line found in the header of {file_path}.")
+
+
 class MotionDataset(Dataset):
     def __init__(
             self,
@@ -2502,26 +2526,7 @@ class MotionDataset(Dataset):
         self.trials, self.file_names, self.rot_mat_trials, self.time_column = [], [], [], []
         for i_file, file_path in enumerate(file_paths):
             model_offsets = get_model_offsets(skel).float()
-            with open(file_path) as f:
-                line_num = 0
-                endheader_line, angle_scale = None, None
-                while True:
-                    header = f.readline()
-                    line_num += 1
-                    if 'endheader' in header:
-                        endheader_line = line_num
-                        break
-                    if 'inDegrees' in header and angle_scale is None:
-                        if 'yes' in header and 'no' not in header:
-                            angle_scale = np.pi / 180
-                        elif 'no' in header and 'yes' not in header:
-                            angle_scale = 1
-                        else:
-                            raise ValueError('No inDegrees keyword in the header, cannot determine the unit of angles. '
-                                             'Here is an example header: \nCoordinates\nversion=1\nnRows=1380'
-                                             '\nnColumns=26\ninDegrees=yes\n')
-                if endheader_line is None:
-                    raise ValueError(f'No \'endheader\' line found in the header of {file_path}.')
+            endheader_line, angle_scale = _read_mot_header(file_path)
             poses_df = pd.read_csv(file_path, sep='\t', skiprows=endheader_line)
 
             if 'time' not in poses_df.columns:
