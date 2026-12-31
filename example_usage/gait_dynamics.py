@@ -2527,7 +2527,6 @@ class MotionDataset(Dataset):
             if 'time' not in poses_df.columns:
                 raise ValueError(f'{file_path} does not have time column. Necessary for compuing sampling rate')
             sampling_rate = round((poses_df.shape[0] - 1) / (poses_df['time'].iloc[-1] - poses_df['time'].iloc[0]))
-            self.time_column.append(poses_df['time'])
 
             missing_col = []
             for col in JOINTS_1D_ALL:
@@ -2565,7 +2564,6 @@ class MotionDataset(Dataset):
                 rot_mat = torch.eye(3).float()
             else:
                 states = states_aligned
-            self.rot_mat_trials.append(rot_mat)
 
             file_name = file_path.split('/')[-1]
             if states.shape[0] / sampling_rate * self.target_sampling_rate < self.window_len + 2:
@@ -2587,6 +2585,8 @@ class MotionDataset(Dataset):
                                    self.window_len, missing_col)
             self.trials.append(trial_data)
             self.file_names.append(file_name)
+            self.time_column.append(poses_df['time'])
+            self.rot_mat_trials.append(rot_mat)
 
     @staticmethod
     def is_lumbar_rotation_reasonable(states, column_names):
