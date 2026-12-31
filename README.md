@@ -10,9 +10,11 @@ experiments, and iii) predicting comprehensive kinematics and kinetic changes th
 speeds.
 
 ## Environment
-The original setup used Python 3.9.16, NumPy 1.23.5, PyTorch 1.13.1, CUDA 11.6 and cuDNN 8.3.2.
-[environment.yml](environment.yml) reconstructs the direct dependencies for Linux x86-64.
-The exact training environment and transitive dependency versions have not been verified.
+[environment.yml](environment.yml) pins the main dependencies for Linux x86-64
+using the versions currently installed in the environment that trained the
+March 2026 checkpoints. It uses Python 3.9.21, NumPy 1.23.5 and PyTorch
+2.4.0+cu118 (CUDA 11.8, cuDNN 9.1.0). A complete snapshot from the training
+runs was unavailable, so some transitive dependencies may differ.
 
 From the repository root, run
 
@@ -62,9 +64,11 @@ to the repository root.
 | 2. Trunk sway | `uhlrich_dset/` |
 | 3. Running speed | `hamner_dset/` |
 
-Run the scripts from the repository root. These commands evaluate task 1.
+The plot scripts also need `openpyxl` for Excel export. Run the following
+commands from the repository root to evaluate task 1 and plot the results.
 
 ```bash
+python -m pip install openpyxl
 mkdir -p figures/results/full figures/exports
 git lfs pull
 python figures/downstream_task_1_run.py --checkpoint example_usage/GaitDynamicsDiffusion.pt --checkpoint_bl example_usage/GaitDynamicsRefinement.pt
