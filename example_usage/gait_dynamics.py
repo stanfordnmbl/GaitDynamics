@@ -2525,7 +2525,27 @@ class MotionDataset(Dataset):
             poses_df = pd.read_csv(file_path, sep='\t', skiprows=endheader_line)
 
             if 'time' not in poses_df.columns:
-                raise ValueError(f'{file_path} does not have time column. Necessary for compuing sampling rate')
+                raise ValueError(f'{file_path} needs a time column to determine the sampling rate.')
+            # Filtering and differentiation assume consecutive, uniformly spaced frames.
+            poses_df['time'] = pd.to_numeric(poses_df['time'], errors='coerce').astype(float)
+            times = poses_df['time'].to_numpy()
+            if len(times) < 2:
+                raise ValueError(f'{file_path} needs at least two timestamps to determine the sampling rate.')
+            invalid = np.flatnonzero(~np.isfinite(times))
+            if invalid.size:
+                raise ValueError(f'{file_path} has an invalid timestamp at data row {invalid[0] + 1}.')
+            intervals = np.diff(times)
+            non_increasing = np.flatnonzero(intervals <= 0)
+            if non_increasing.size:
+                raise ValueError(f'{file_path} timestamps must increase strictly at data row {non_increasing[0] + 2}.')
+
+            # Rounded timestamps may alternate between 2 and 3 ms at 480 Hz.
+            # Avoid warning on steps at the threshold due to floating-point error.
+            gap_limit = 1.5 * np.median(intervals)
+            gaps = np.flatnonzero((intervals > gap_limit) & ~np.isclose(intervals, gap_limit))
+            if gaps.size:
+                print(f'Warning: {file_path} has a time gap before data row {gaps[0] + 2}. '
+                      'Check for dropped frames. The demo assumes uniform sampling.')
             sampling_rate = round((poses_df.shape[0] - 1) / (poses_df['time'].iloc[-1] - poses_df['time'].iloc[0]))
             self.time_column.append(poses_df['time'])
 
