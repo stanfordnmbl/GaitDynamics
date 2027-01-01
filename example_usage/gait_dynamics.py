@@ -2189,7 +2189,10 @@ def inverse_convert_addb_state_to_model_input(
         model_states_dict[col] = model_states_dict[col] * height_m.unsqueeze(-1).expand(model_states_dict[col].shape)
         if col == 'pelvis_tx':
             model_states_dict[col] -= treadmill_speed
-        model_states_dict[col] = torch.cumsum(model_states_dict[col], dim=-1) / sampling_fre
+        # Forward differences describe the next interval. Frame zero starts at pos_vec
+        # and the repeated final velocity does not represent another displacement.
+        displacement = torch.cumsum(model_states_dict[col][..., :-1], dim=-1) / sampling_fre
+        model_states_dict[col] = F.pad(displacement, (1, 0))
 
     # convert 6v to euler
     for joint_name, joints_with_3_dof in joints_3d.items():
