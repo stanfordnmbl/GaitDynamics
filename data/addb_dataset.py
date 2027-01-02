@@ -567,9 +567,9 @@ class MotionDataset(Dataset):
         trial_data_list = []
         for current_trial in trials:
             vel, acc = update_d_dd(current_trial.converted_pose, 1 / self.target_sampling_rate)
-            pos_break_point = np.where(acc[:, pos_col_loc] > linear_acc_limit)[0]
-            euler_angle_break_point = np.where(vel[:, euler_angle_col_loc] > angular_v_limit)[0]
-            rot_mat_break_point = np.where(vel[:, rot_mat_col_loc] > rot_mat_angular_v_limit)[0]
+            pos_break_point = np.where(np.abs(acc[:, pos_col_loc]) > linear_acc_limit)[0]
+            euler_angle_break_point = np.where(np.abs(vel[:, euler_angle_col_loc]) > angular_v_limit)[0]
+            rot_mat_break_point = np.where(np.abs(vel[:, rot_mat_col_loc]) > rot_mat_angular_v_limit)[0]
             break_point_list = list(set(np.concatenate([pos_break_point, euler_angle_break_point, rot_mat_break_point]).flatten()))
             break_point_list.sort()
 
@@ -578,6 +578,9 @@ class MotionDataset(Dataset):
                 break_point_list = [0] + break_point_list + [current_trial.length]
                 for i_clip in range(len(break_point_list) - 1):
                     start_, end_ = break_point_list[i_clip] + 2, break_point_list[i_clip+1] - 2
+                    # An early break can make end_ negative and slice from the trial's tail.
+                    if end_ - start_ < current_trial.window_len:
+                        continue
                     trial_data = TrialData(current_trial.converted_pose[start_:end_],
                                            current_trial.probably_missing[start_:end_],
                                            *current_trial.get_attributes_for_reinitialization(),
