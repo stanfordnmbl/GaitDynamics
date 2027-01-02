@@ -294,19 +294,25 @@ class MotionDataset(Dataset):
             r_v_grf = unnormalized_poses[0, :, self.opt.model_states_column_names.index('calcn_r_force_vy')]
             r_v_grf = r_v_grf.cpu().numpy()
 
-            trial_gait_phase_label, stance_start_valid, _ = self.grf_to_trial_gait_phase_label(
-                r_v_grf, self.window_len, self.opt.target_sampling_rate)
+            trial_gait_phase_label, intervals = self._label_gait_cycles(r_v_grf, self.opt.target_sampling_rate)
 
-            for i_start in range(len(stance_start_valid)-1):
-                gait_cycle_converted = trial_.converted_pose[stance_start_valid[i_start]:stance_start_valid[i_start+1]]
+            # Pair each accepted start with its original next contact, even if
+            # the following cycle is rejected or incomplete.
+            for start, _, next_start in intervals:
                 cycles_.append(GaitCycles(
-                    gait_cycle_converted, (stance_start_valid[i_start], stance_start_valid[i_start+1]),
+                    trial_.converted_pose[start:next_start], (start, next_start),
                     trial_.sub_and_trial_name, trial_.dset_name))
             self.trials[i_trial].trial_gait_phase_label = trial_gait_phase_label
         return cycles_
 
     @staticmethod
     def grf_to_trial_gait_phase_label(v_grf, window_len, target_sampling_rate, stance_len_thds=None, cycle_len_thds=None):
+        """Return phase labels and half-open stance boundaries for complete cycles."""
+        labels, cycles = MotionDataset._label_gait_cycles(v_grf, target_sampling_rate, stance_len_thds, cycle_len_thds)
+        return labels, [start for start, _, _ in cycles], [end for _, end, _ in cycles]
+
+    @staticmethod
+    def _label_gait_cycles(v_grf, target_sampling_rate, stance_len_thds=None, cycle_len_thds=None):
         stance_vgrf_thd = 1    # 100% of body mass. Needs to be large because some datasets are noisy.
         if stance_len_thds is None:
             stance_len_thds = [int(target_sampling_rate * 0.1), int(target_sampling_rate * 1.5)]      # 0.1 s to 1.5 s
@@ -314,26 +320,26 @@ class MotionDataset(Dataset):
             cycle_len_thds = [int(target_sampling_rate * 0.2), int(target_sampling_rate * 2)]      # 0.2 s to 2 s
 
         trial_gait_phase_label = np.full([v_grf.shape[0]], NOT_IN_GAIT_PHASE)       # shape x
-        stance_start_valid, stance_end_valid = [], []
+        cycles = []
 
         stance_flag = np.abs(v_grf) > stance_vgrf_thd
-        stance_flag = stance_flag.astype(int)
-        start_end_indicator = np.diff(stance_flag)
-        stance_start = np.where(start_end_indicator == 1)[0]
-        stance_end = np.where(start_end_indicator == -1)[0]
-        for i_start in range(0, len(stance_start)-1):
-            end_ = stance_end[(stance_start[i_start] < stance_end) & (stance_end < stance_start[i_start+1])]
-            # Exclusion criteria
-            if len(end_) != 1:
+        # A transition between i and i+1 takes effect at i+1. The first
+        # non-stance frame is the exclusive stop of the stance slice.
+        transitions = np.diff(stance_flag.astype(int))
+        stance_start = np.flatnonzero(transitions == 1) + 1
+        stance_end = np.flatnonzero(transitions == -1) + 1
+        for start, next_start in zip(stance_start, stance_start[1:]):
+            ends = stance_end[(start < stance_end) & (stance_end < next_start)]
+            if len(ends) != 1:
                 continue
-            if not stance_len_thds[0] < (end_ - stance_start[i_start]) < stance_len_thds[1]:
+            end = ends[0]
+            if not stance_len_thds[0] < end - start < stance_len_thds[1]:
                 continue
-            if not cycle_len_thds[0] < (stance_start[i_start + 1] - stance_start[i_start]) < cycle_len_thds[1]:
+            if not cycle_len_thds[0] < next_start - start < cycle_len_thds[1]:
                 continue
-            trial_gait_phase_label[stance_start[i_start]:stance_start[i_start+1]] = np.linspace(0, 1000, stance_start[i_start+1]-stance_start[i_start])
-            stance_start_valid.append(stance_start[i_start])
-            stance_end_valid.append(end_[0])
-        return trial_gait_phase_label, stance_start_valid, stance_end_valid
+            trial_gait_phase_label[start:next_start] = np.linspace(0, 1000, next_start - start)
+            cycles.append((start, end, next_start))
+        return trial_gait_phase_label, cycles
 
     def get_attributes_of_trials(self):
         attributes = [trial.get_attributes() for trial in self.trials]
